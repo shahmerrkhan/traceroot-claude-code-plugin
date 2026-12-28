@@ -135,6 +135,14 @@ def assemble_turns(records: list[dict]) -> list[Turn]:
                     }
             continue
 
+        # A notice taken mid-turn can have a queue row and no attachment row. Only
+        # this removal counts: an enqueued notice has not reached Claude yet.
+        if m.get("type") == "queue-operation":
+            if (cur is not None and m.get("operation") == "remove"
+                    and m.get("reason") == "absorbed_mid_turn"):
+                cur.side_notes.append(str(m.get("content") or ""))
+            continue
+
         # A notice that arrives mid-turn is an attachment row, not a user row.
         att = m.get("attachment") if m.get("type") == "attachment" else None
         if isinstance(att, dict):

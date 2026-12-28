@@ -21,7 +21,8 @@ Ask grouping:
   A "task-notification" turn is one whose user text starts with <task-notification>.
   An "ask" = one human turn + any task-notification continuations.
   A finish notice can also arrive mid-turn as a queued_command attachment
-  (a "side note"), which starts no turn of its own.
+  (a "side note"), which starts no turn of its own. Sometimes its only mid-turn
+  record is a queue-operation row removed as absorbed_mid_turn.
   Notifications are id-matched to their launching ask via agent-<task-id>.meta.json
   → toolUseId → ask that issued that tool_use block. Falls back to positional
   attachment when subagents_dir is unavailable or the meta file is missing.

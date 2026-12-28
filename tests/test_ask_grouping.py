@@ -527,6 +527,23 @@ def _side_note(tool_id, status="completed", mode="task-notification"):
                             "prompt": _notice_text(tool_id, status)}}]
 
 
+def _queue_row(tool_id, operation, status="failed", reason=None):
+    """A queue-operation row carrying a finish notice, with the real row's keys."""
+    row = {"type": "queue-operation", "operation": operation,
+           "timestamp": "2026-06-22T00:05:00Z", "sessionId": "sess-bg",
+           "content": _notice_text(tool_id, status)}
+    if operation == "remove":
+        row.update(reason=reason, commandUuid="cmd-1", deliveryId="dlv-1")
+    return row
+
+
+def _queued_and_taken(tool_id, status="failed"):
+    """Delivered mid-turn with no attachment row: rows land before Claude's reply."""
+    return [_queue_row(tool_id, "enqueue", status),
+            _queue_row(tool_id, "remove", status, "absorbed_mid_turn"),
+            _say(f"q-{tool_id}")]
+
+
 def _stop_runner(tmp_path, monkeypatch):
     """Return stop(rows) -> number of asks emitted so far."""
     monkeypatch.setattr(state, "STATE_ROOT", tmp_path)
@@ -611,6 +628,33 @@ def test_agent_and_bash_both_needed(tmp_path, monkeypatch, first):
     rows += _message(first)
     assert stop(rows) == 0, "one of two finished: must not emit"
     assert stop(rows + _message(second)) == 1
+
+
+@pytest.mark.parametrize("name", ["Bash", "Agent"])
+def test_queue_rows_alone_release_ask(tmp_path, monkeypatch, name):
+    """A failed launch whose notice has queue rows but no attachment or message."""
+    stop = _stop_runner(tmp_path, monkeypatch)
+    rows = [_prompt("go"), *_launch("t1", name)]
+    assert stop(rows) == 0
+    assert stop(rows + _queued_and_taken("t1")) == 1
+
+
+@pytest.mark.parametrize("operation,reason", [
+    ("enqueue", None),                    # waiting, Claude has not received it
+    ("remove", "delivered_to_agent"),     # handed to a sub-agent
+])
+def test_queue_notice_not_taken_mid_turn_holds_ask(tmp_path, monkeypatch, operation, reason):
+    stop = _stop_runner(tmp_path, monkeypatch)
+    rows = [_prompt("go"), *_launch("t1"), _queue_row("t1", operation, reason=reason)]
+    assert stop(rows) == 0
+
+
+def test_notice_in_queue_row_and_side_note_sends_once(tmp_path, monkeypatch):
+    stop = _stop_runner(tmp_path, monkeypatch)
+    rows = [_prompt("go"), *_launch("t1"), *_queued_and_taken("t1"),
+            *_side_note("t1", "failed")]
+    assert stop(rows) == 1
+    assert stop(rows) == 1, "must not send again"
 
 
 def test_side_note_under_later_ask_releases_launching_ask(tmp_path, monkeypatch):
